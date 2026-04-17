@@ -1,0 +1,253 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {userId}
+    // Fields:
+    //   - uid: string (required)
+    //   - email: string (required)
+    //   - name: string (required)
+    //   - role: string (required, 'admin' or 'user')
+    //   - createdAt: timestamp (required)
+    //   - score: number (optional)
+    //
+    // Collection: projects
+    // Document ID: {projectId}
+    // Fields:
+    //   - id: string (required)
+    //   - name: string (required)
+    //   - script: string (required)
+    //   - ownerId: string (required)
+    //   - createdAt: timestamp (required)
+    //   - updatedAt: timestamp (required)
+    //   - storyboardPrompt: string (optional)
+    //
+    // Collection: nodes
+    // Document ID: {nodeId}
+    // Fields:
+    //   - id: string (required)
+    //   - projectId: string (required)
+    //   - type: string (required)
+    //   - positionX: number (required)
+    //   - positionY: number (required)
+    //   - data: string (required)
+    //   - width: number (optional)
+    //   - height: number (optional)
+    //   - createdAt: timestamp (optional)
+    //
+    // Collection: edges
+    // Document ID: {edgeId}
+    // Fields:
+    //   - id: string (required)
+    //   - projectId: string (required)
+    //   - source: string (required)
+    //   - target: string (required)
+    //   - sourceHandle: string (optional)
+    //   - targetHandle: string (optional)
+    //
+    // Collection: storyboards
+    // Document ID: {storyboardId}
+    // Fields:
+    //   - id: string (required)
+    //   - projectId: string (required)
+    //   - sequence: number (required)
+    //   - type: string (required)
+    //   - content: string (required)
+    //   - status: string (required)
+    //   - imageRef: string (optional)
+    //   - videoRef: string (optional)
+    //   - character: string (optional)
+    //
+    // Collection: media
+    // Document ID: {mediaId}
+    // Fields:
+    //   - chunks: number (optional)
+    //   - type: string (optional)
+    //   - data: string (optional)
+    //   - createdAt: timestamp (optional)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          (request.auth.token.email == "292880xy@gmail.com" && request.auth.token.email_verified == true)); // Default admin
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      return hasOnlyAllowedFields(['uid', 'email', 'name', 'role', 'createdAt', 'score']) &&
+             data.uid is string && data.uid.size() > 0 && data.uid.size() < 100 &&
+             data.email is string && isValidEmail(data.email) && data.email.size() < 100 &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             data.role in ['admin', 'user'] &&
+             data.createdAt is timestamp &&
+             (!('score' in data) || data.score is number);
+    }
+
+    function isValidProject(data) {
+      return hasOnlyAllowedFields(['id', 'name', 'script', 'ownerId', 'createdAt', 'updatedAt', 'storyboardPrompt', 'globalSettings']) &&
+             data.id is string && data.id.size() > 0 && data.id.size() < 100 &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             (!('script' in data) || (data.script is string && data.script.size() < 1000000)) &&
+             data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() < 100 &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp) &&
+             (!('storyboardPrompt' in data) || (data.storyboardPrompt is string && data.storyboardPrompt.size() < 10000)) &&
+             (!('globalSettings' in data) || data.globalSettings is map);
+    }
+
+    function isValidNode(data) {
+      return hasOnlyAllowedFields(['id', 'projectId', 'type', 'positionX', 'positionY', 'data', 'width', 'height', 'createdAt']) &&
+             data.id is string && data.id.size() > 0 && data.id.size() < 100 &&
+             data.projectId is string && data.projectId.size() > 0 && data.projectId.size() < 100 &&
+             data.type is string && data.type.size() > 0 && data.type.size() < 100 &&
+             data.positionX is number &&
+             data.positionY is number &&
+             data.data is string && data.data.size() < 1000000 &&
+             (!('width' in data) || data.width is number) &&
+             (!('height' in data) || data.height is number) &&
+             (!('createdAt' in data) || data.createdAt is timestamp);
+    }
+
+    function isValidEdge(data) {
+      return hasOnlyAllowedFields(['id', 'projectId', 'source', 'target', 'sourceHandle', 'targetHandle']) &&
+             data.id is string && data.id.size() > 0 && data.id.size() < 100 &&
+             data.projectId is string && data.projectId.size() > 0 && data.projectId.size() < 100 &&
+             data.source is string && data.source.size() > 0 && data.source.size() < 100 &&
+             data.target is string && data.target.size() > 0 && data.target.size() < 100 &&
+             (!('sourceHandle' in data) || (data.sourceHandle is string && data.sourceHandle.size() < 100)) &&
+             (!('targetHandle' in data) || (data.targetHandle is string && data.targetHandle.size() < 100));
+    }
+
+    function isValidStoryboard(data) {
+      return hasOnlyAllowedFields(['id', 'projectId', 'sequence', 'type', 'content', 'status', 'imageRef', 'videoRef', 'character']) &&
+             data.id is string && data.id.size() > 0 && data.id.size() < 100 &&
+             data.projectId is string && data.projectId.size() > 0 && data.projectId.size() < 100 &&
+             data.sequence is number &&
+             data.type in ['scene', 'action', 'dialogue', 'transition'] &&
+             data.content is string && data.content.size() < 10000 &&
+             data.status in ['pending_image', 'done_image', 'pending_video', 'done_video', 'disabled'] &&
+             (!('imageRef' in data) || (data.imageRef is string && data.imageRef.size() < 1000000)) &&
+             (!('videoRef' in data) || (data.videoRef is string && data.videoRef.size() < 1000000)) &&
+             (!('character' in data) || (data.character is string && data.character.size() < 100));
+    }
+
+    function isValidPreset(data) {
+      return hasOnlyAllowedFields(['id', 'name', 'nodes', 'edges', 'creatorId', 'createdAt']) &&
+             data.id is string && data.id.size() > 0 && data.id.size() < 100 &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             data.nodes is string && data.nodes.size() < 1000000 &&
+             data.edges is string && data.edges.size() < 1000000 &&
+             data.creatorId is string && data.creatorId.size() > 0 && data.creatorId.size() < 100 &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidMedia(data) {
+      return hasOnlyAllowedFields(['chunks', 'type', 'data', 'createdAt']) &&
+             (!('chunks' in data) || data.chunks is number) &&
+             (!('type' in data) || data.type is string) &&
+             (!('data' in data) || (data.data is string && data.data.size() < 1000000)) &&
+             (!('createdAt' in data) || data.createdAt is timestamp);
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isAuthenticated() && isValidUser(request.resource.data) &&
+                    request.resource.data.uid == userId &&
+                    ((isOwner(userId) && request.resource.data.role == 'user') || isAdmin());
+      allow update: if isAuthenticated() && isValidUser(request.resource.data) &&
+                    areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
+                    ((isOwner(userId) && request.resource.data.role == resource.data.role) || isAdmin());
+      allow delete: if isAdmin();
+    }
+
+    match /projects/{projectId} {
+      allow read: if isAuthenticated(); // For collaboration, any authenticated user can read projects
+      allow create: if isAuthenticated() && isValidProject(request.resource.data) &&
+                    request.resource.data.ownerId == request.auth.uid;
+      allow update: if isAuthenticated() && isValidProject(request.resource.data) &&
+                    areImmutableFieldsUnchanged(['id', 'ownerId', 'createdAt']);
+      allow delete: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+    }
+
+    match /nodes/{nodeId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidNode(request.resource.data);
+      allow update: if isAuthenticated() && isValidNode(request.resource.data) &&
+                    areImmutableFieldsUnchanged(['id', 'projectId']);
+      allow delete: if isAuthenticated();
+    }
+
+    match /edges/{edgeId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidEdge(request.resource.data);
+      allow update: if isAuthenticated() && isValidEdge(request.resource.data) &&
+                    areImmutableFieldsUnchanged(['id', 'projectId']);
+      allow delete: if isAuthenticated();
+    }
+
+    match /storyboards/{storyboardId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidStoryboard(request.resource.data);
+      allow update: if isAuthenticated() && isValidStoryboard(request.resource.data) &&
+                    areImmutableFieldsUnchanged(['id', 'projectId']);
+      allow delete: if isAuthenticated();
+    }
+
+    match /presets/{presetId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidPreset(request.resource.data) &&
+                    request.resource.data.creatorId == request.auth.uid;
+      allow update: if isAuthenticated() && isValidPreset(request.resource.data) &&
+                    areImmutableFieldsUnchanged(['id', 'creatorId', 'createdAt']) &&
+                    (resource.data.creatorId == request.auth.uid || isAdmin());
+      allow delete: if isAuthenticated() && (resource.data.creatorId == request.auth.uid || isAdmin());
+    }
+
+    match /media/{mediaId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidMedia(request.resource.data);
+      allow update: if isAuthenticated() && isValidMedia(request.resource.data);
+      allow delete: if isAuthenticated();
+    }
+  }
+}

@@ -1,0 +1,135 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "A user of the application",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "name": { "type": "string" },
+        "role": { "type": "string", "enum": ["admin", "user"] },
+        "createdAt": { "type": "timestamp" }
+      },
+      "required": ["uid", "email", "name", "role", "createdAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "A script creation project",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "script": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "createdAt": { "type": "timestamp" },
+        "updatedAt": { "type": "timestamp" },
+        "storyboardPrompt": { "type": "string", "description": "Custom prompt for storyboard generation" }
+      },
+      "required": ["id", "name", "script", "ownerId", "createdAt", "updatedAt"]
+    },
+    "Node": {
+      "title": "Node",
+      "description": "A node in the infinite canvas",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "projectId": { "type": "string" },
+        "type": { "type": "string" },
+        "positionX": { "type": "number" },
+        "positionY": { "type": "number" },
+        "data": { "type": "string" },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "createdAt": { "type": "timestamp" }
+      },
+      "required": ["id", "projectId", "type", "positionX", "positionY", "data"]
+    },
+    "Edge": {
+      "title": "Edge",
+      "description": "An edge connecting two nodes",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "projectId": { "type": "string" },
+        "source": { "type": "string" },
+        "target": { "type": "string" },
+        "sourceHandle": { "type": "string" },
+        "targetHandle": { "type": "string" }
+      },
+      "required": ["id", "projectId", "source", "target"]
+    },
+    "Storyboard": {
+      "title": "Storyboard",
+      "description": "A storyboard item generated from the script",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "projectId": { "type": "string" },
+        "sequence": { "type": "number" },
+        "type": { "type": "string", "enum": ["scene", "action", "dialogue", "transition"] },
+        "content": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending_image", "done_image", "pending_video", "done_video", "disabled"] },
+        "imageRef": { "type": "string" },
+        "videoRef": { "type": "string" },
+        "character": { "type": "string" }
+      },
+      "required": ["id", "projectId", "sequence", "type", "content", "status"]
+    },
+    "Preset": {
+      "title": "Preset",
+      "description": "A saved subgraph of nodes and edges",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "nodes": { "type": "string" },
+        "edges": { "type": "string" },
+        "creatorId": { "type": "string" },
+        "createdAt": { "type": "timestamp" }
+      },
+      "required": ["id", "name", "nodes", "edges", "creatorId", "createdAt"]
+    },
+    "Media": {
+      "title": "Media",
+      "description": "Media chunks stored in Firestore",
+      "type": "object",
+      "properties": {
+        "chunks": { "type": "number" },
+        "type": { "type": "string" },
+        "data": { "type": "string" },
+        "createdAt": { "type": "timestamp" }
+      }
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "User" },
+      "description": "User profiles"
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "Project" },
+      "description": "Projects containing scripts and canvases"
+    },
+    "/nodes/{nodeId}": {
+      "schema": { "$ref": "Node" },
+      "description": "Canvas nodes"
+    },
+    "/edges/{edgeId}": {
+      "schema": { "$ref": "Edge" },
+      "description": "Canvas edges"
+    },
+    "/storyboards/{storyboardId}": {
+      "schema": { "$ref": "Storyboard" },
+      "description": "Storyboard items"
+    },
+    "/presets/{presetId}": {
+      "schema": { "$ref": "Preset" },
+      "description": "Shared node presets"
+    },
+    "/media/{mediaId}": {
+      "schema": { "$ref": "Media" },
+      "description": "Media chunks"
+    }
+  }
+}
